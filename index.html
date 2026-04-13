@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tiger Trek</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="game-shell">
+      <canvas id="game" aria-label="2D platformer"></canvas>
+
+      <div class="hud">
+        <div class="hud-card">
+          <p class="eyebrow">Jungle Run</p>
+          <h1>Tiger Trek</h1>
+          <p id="status">Leap across the jungle and reach the den.</p>
+        </div>
+
+        <div class="hud-card hud-stats">
+          <p><span>Coins</span><strong id="coin-count">0 / 0</strong></p>
+          <p><span>Time</span><strong id="time-count">0.0s</strong></p>
+          <p><span>State</span><strong id="run-state">Ready</strong></p>
+        </div>
+      </div>
+
+      <div id="menu" class="menu-overlay">
+        <div class="menu-card">
+          <p class="eyebrow">Quick Test</p>
+          <h2>2D Platformer</h2>
+          <p>
+            Use the arrow keys or WASD to move, Space or W to jump, collect
+            every firefly, and reach the glowing den.
+          </p>
+          <button id="start-button" type="button">Start Trek</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/platformer.js?v=1"></script>
+  </body>
+</html>
