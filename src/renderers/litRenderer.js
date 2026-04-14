@@ -80,8 +80,8 @@ const VIEWPORT_PRESETS = {
 
 export function createLitRenderer(container) {
   let viewportSettings = {
-    ...VIEWPORT_PRESETS.balanced,
-    preset: "balanced",
+    ...VIEWPORT_PRESETS.performance,
+    preset: "performance",
   };
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -89,7 +89,7 @@ export function createLitRenderer(container) {
   });
   renderer.setPixelRatio(getCappedPixelRatio());
   renderer.setSize(container.clientWidth, container.clientHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -1092,6 +1092,8 @@ export function createLitRenderer(container) {
 
   function applyEffectSettings() {
     const isHybrid = renderMode === "hybrid";
+    const useShadowMaps = renderMode !== "raster";
+    renderer.shadowMap.enabled = useShadowMaps;
     hybridBouncePass.enabled = isHybrid;
     hybridGradePass.enabled = isHybrid;
     ssaoPass.enabled = effectSettings.ambientOcclusion;
@@ -1148,7 +1150,7 @@ export function createLitRenderer(container) {
       lighting.sunLight.color.setHex(0xfff2d2);
       lighting.sunLight.shadow.normalBias = 0.02;
       lighting.sunLight.shadow.bias = -0.00012;
-      lighting.sunLight.shadow.radius = 2;
+      lighting.sunLight.shadow.radius = 1.25;
       lighting.hemisphereLight.intensity = 0.62;
       lighting.hemisphereLight.color.setHex(0xb9d6ff);
       lighting.hemisphereLight.groundColor.setHex(0x081018);

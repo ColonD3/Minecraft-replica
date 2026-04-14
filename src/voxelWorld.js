@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const CHUNK_SIZE = 16;
 const WORLD_HEIGHT = 48;
-const RENDER_RADIUS = 3;
+const RENDER_RADIUS = 2;
 const UNLOAD_RADIUS = RENDER_RADIUS + 1;
 const MAX_INTERACT_DISTANCE = 8;
 const PLAYER_WIDTH = 0.7;

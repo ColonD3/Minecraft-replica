@@ -3,40 +3,123 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tiger Trek</title>
+    <title>Voxel Lite</title>
+    <meta
+      name="description"
+      content="A lightweight voxel sandbox prototype focused on movement, building, and mining."
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="game-shell">
-      <canvas id="game" aria-label="2D platformer"></canvas>
+    <div class="sandbox-shell">
+      <div id="viewport" class="viewport" aria-label="Voxel sandbox viewport"></div>
+      <div id="crosshair" class="crosshair" aria-hidden="true"></div>
+      <div id="underwater-overlay" class="underwater-overlay" aria-hidden="true"></div>
 
       <div class="hud">
-        <div class="hud-card">
-          <p class="eyebrow">Jungle Run</p>
-          <h1>Tiger Trek</h1>
-          <p id="status">Leap across the jungle and reach the den.</p>
-        </div>
-
-        <div class="hud-card hud-stats">
-          <p><span>Coins</span><strong id="coin-count">0 / 0</strong></p>
-          <p><span>Time</span><strong id="time-count">0.0s</strong></p>
-          <p><span>State</span><strong id="run-state">Ready</strong></p>
-        </div>
-      </div>
-
-      <div id="menu" class="menu-overlay">
-        <div class="menu-card">
-          <p class="eyebrow">Quick Test</p>
-          <h2>2D Platformer</h2>
+        <div class="brand-card">
+          <p class="eyebrow">Prototype</p>
+          <h1>Voxel Lite</h1>
           <p>
-            Use the arrow keys or WASD to move, Space or W to jump, collect
-            every firefly, and reach the glowing den.
+            A fast Minecraft-style block prototype focused on movement, mining, and building.
           </p>
-          <button id="start-button" type="button">Start Trek</button>
+        </div>
+
+        <div class="help-card">
+          <div><span>Move</span><strong>WASD</strong></div>
+          <div><span>Look</span><strong>Drag</strong></div>
+          <div><span>Lock Mouse</span><strong>Click Viewport</strong></div>
+          <div><span>Mine</span><strong>Left Click</strong></div>
+          <div><span>Build</span><strong>Right Click</strong></div>
+          <div><span>Fly Mode</span><strong>F</strong></div>
+          <div class="mode-row">
+            <span>Game Mode</span>
+            <button id="mode-toggle" class="mode-toggle" type="button">Switch To Survival</button>
+          </div>
+          <div class="section-label">Time</div>
+          <div class="mode-row">
+            <span>Pause Time</span>
+            <button id="time-pause" class="mode-toggle" type="button">Pause</button>
+          </div>
+          <div class="mode-row">
+            <span>Set Day</span>
+            <button id="time-day" class="mode-toggle" type="button">Day</button>
+          </div>
+          <div class="mode-row">
+            <span>Set Night</span>
+            <button id="time-night" class="mode-toggle" type="button">Night</button>
+          </div>
+          <div><span>Creative Fly</span><strong>Double Space</strong></div>
+          <div><span>Fly Up/Down</span><strong>Space / Shift</strong></div>
+          <div><span>Boost</span><strong>Ctrl</strong></div>
+          <div><span>Jump</span><strong>Space</strong></div>
+          <div><span>Reset</span><strong>R</strong></div>
+          <div><span>Perf Mode</span><strong>P</strong></div>
+          <div><span>Perf</span><strong>FPS | C=chunks | Q=queue</strong></div>
+          <div><span>Sky</span><strong>Day/Night Cycle</strong></div>
+          <div class="mode-row">
+            <span>Shadows</span>
+            <button id="shadow-toggle" class="mode-toggle" type="button">Shadows On</button>
+          </div>
+          <div class="render-distance-row">
+            <span>Render Dist</span>
+            <strong><span id="render-distance-value">2</span></strong>
+          </div>
+          <input id="render-distance" class="render-distance" type="range" min="1" max="6" step="1" value="2" />
+          <div><span>Target</span><strong id="target-readout">No target</strong></div>
         </div>
       </div>
+
+      <div id="hotbar" class="hotbar" aria-label="Hotbar"></div>
+      <div id="selected-block" class="selected-block">Grass (64)</div>
+
+      <div id="inventory-overlay" class="inventory-overlay" aria-hidden="true">
+        <div class="inventory-panel" role="dialog" aria-label="Inventory">
+          <div class="inventory-header">
+            <div>
+              <div class="inventory-title">Inventory</div>
+              <div class="inventory-subtitle">Press E to close</div>
+            </div>
+            <button id="inventory-close" class="mode-toggle" type="button">Close</button>
+          </div>
+          <div class="inventory-grids">
+            <div class="palette-column">
+              <div class="inventory-label">Creative</div>
+              <div id="creative-palette" class="slot-grid creative-palette"></div>
+            </div>
+            <div>
+              <div class="inventory-label">Inventory</div>
+              <div id="inventory-grid" class="slot-grid slot-grid-main"></div>
+            </div>
+            <div class="crafting-column">
+              <div class="inventory-label">Crafting</div>
+              <div class="crafting-ui">
+                <div id="crafting-grid" class="slot-grid crafting-grid"></div>
+                <div class="crafting-arrow">→</div>
+                <button id="crafting-output" class="inventory-slot crafting-output" type="button" aria-label="Crafting output"></button>
+              </div>
+              <div class="inventory-label">Furnace</div>
+              <div class="furnace-ui">
+                <div id="furnace-input" class="inventory-slot furnace-slot" data-furnace-slot="input"></div>
+                <div id="furnace-fuel" class="inventory-slot furnace-slot" data-furnace-slot="fuel"></div>
+                <div class="furnace-arrow">→</div>
+                <div id="furnace-output" class="inventory-slot furnace-slot" data-furnace-slot="output"></div>
+              </div>
+            </div>
+            <div>
+              <div class="inventory-label">Hotbar</div>
+              <div id="inventory-hotbar" class="slot-grid slot-grid-hotbar"></div>
+            </div>
+          </div>
+          <div class="inventory-hint">
+            Drag stacks to move them. Right click a stack to grab it.
+          </div>
+        </div>
+      </div>
+
+      <div id="loading" class="loading-card">Loading voxel world…</div>
     </div>
 
-    <script type="module" src="./src/platformer.js?v=1"></script>
+    <script type="module" src="./src/main.js?v=lite072"></script>
   </body>
 </html>

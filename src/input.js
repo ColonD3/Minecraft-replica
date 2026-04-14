@@ -8,12 +8,14 @@ const KEY_BINDINGS = {
   boost: ["ControlLeft"],
   jump: ["Space"],
   reset: ["KeyR"],
+  flyToggle: ["KeyF"],
 };
 
 export function createInput() {
   const pressed = new Set();
   let jumpQueued = false;
   let resetQueued = false;
+  let flyToggleQueued = false;
 
   function keyDown(event) {
     pressed.add(event.code);
@@ -25,6 +27,10 @@ export function createInput() {
 
     if (event.code === "KeyR") {
       resetQueued = true;
+    }
+
+    if (event.code === "KeyF") {
+      flyToggleQueued = true;
     }
   }
 
@@ -58,6 +64,12 @@ export function createInput() {
     consumeReset() {
       const value = resetQueued;
       resetQueued = false;
+      return value;
+    },
+
+    consumeFlyToggle() {
+      const value = flyToggleQueued;
+      flyToggleQueued = false;
       return value;
     },
 
