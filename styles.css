@@ -387,6 +387,10 @@ body::before {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.crafting-grid.crafting-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .crafting-output,
 .furnace-slot {
   min-height: 3.6rem;
@@ -449,6 +453,29 @@ body::before {
   opacity: 0.6;
 }
 
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 3rem;
+  height: 3rem;
+  pointer-events: none;
+  z-index: 20;
+  transform: translate(-9999px, -9999px);
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.35));
+}
+
+.drag-ghost .slot-icon {
+  left: 0.28rem;
+  top: 0.18rem;
+  width: 2.35rem;
+  height: 2.35rem;
+}
+
+.drag-ghost .slot-meta {
+  inset: auto 0.15rem 0.15rem 0.15rem;
+}
+
 .inventory-slot.drag-over {
   border-color: rgba(201, 240, 255, 0.95);
   box-shadow: 0 0 0 1px rgba(201, 240, 255, 0.3) inset;
@@ -495,6 +522,60 @@ body::before {
   border: 1px solid rgba(143, 209, 255, 0.15);
   box-shadow: 0 18px 34px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
+}
+
+.status-bars {
+  position: absolute;
+  left: 50%;
+  bottom: 5.55rem;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 0.35rem;
+  width: min(24rem, calc(100vw - 2rem));
+  pointer-events: none;
+  z-index: 4;
+}
+
+.status-row {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(8, 13, 20, 0.38);
+  border: 1px solid rgba(143, 209, 255, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.status-row span {
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+}
+
+.meter {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  position: relative;
+}
+
+.meter::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(var(--meter-value, 1));
+  background: linear-gradient(90deg, rgba(255, 93, 93, 0.95), rgba(255, 192, 92, 0.95));
+}
+
+.status-row:last-child .meter::before {
+  background: linear-gradient(90deg, rgba(86, 208, 111, 0.95), rgba(232, 240, 90, 0.95));
 }
 
 .hotbar-slot {

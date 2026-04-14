@@ -1,6 +1,6 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 import { createInput } from "./input.js?v=lite009";
-import { createSimpleWorld } from "./simpleWorld.js?v=lite072";
+import { createSimpleWorld } from "./simpleWorld.js?v=lite074";
 
 const viewport = document.querySelector("#viewport");
 const loading = document.querySelector("#loading");
@@ -20,6 +20,8 @@ const furnaceFuel = document.querySelector("#furnace-fuel");
 const furnaceOutput = document.querySelector("#furnace-output");
 const targetReadout = document.querySelector("#target-readout");
 const selectedBlockReadout = document.querySelector("#selected-block");
+const healthBar = document.querySelector("#health-bar");
+const hungerBar = document.querySelector("#hunger-bar");
 const timePauseButton = document.querySelector("#time-pause");
 const timeDayButton = document.querySelector("#time-day");
 const timeNightButton = document.querySelector("#time-night");
@@ -47,6 +49,8 @@ const BLOCK_REGISTRY = {
   12: { name: "Iron Ingot" },
   13: { name: "Bucket" },
   14: { name: "Water Bucket" },
+  15: { name: "Raw Meat" },
+  16: { name: "Cooked Meat" },
 };
 
 window.addEventListener("error", (event) => {
@@ -115,7 +119,10 @@ let craftingMode = "player";
 let craftingPatternSize = 2;
 let furnaceProgress = 0;
 let furnaceBurnTime = 0;
+let hunger = 10;
+let hungerCooldown = 0;
 const itemDrops = [];
+const mobs = [];
 
 const clock = new THREE.Clock();
 const eye = new THREE.Vector3();
@@ -126,6 +133,7 @@ const targetCrack = createTargetCrack();
 scene.add(targetOutline);
 scene.add(targetFill);
 scene.add(targetCrack);
+const dragGhost = createDragGhost();
 const inventory = createInitialInventory();
 let survivalInventorySnapshot = cloneInventory(inventory);
 let creativeInventorySnapshot = cloneInventory(inventory);
@@ -142,6 +150,7 @@ loadPlayerState();
 world.setPerformanceProfile?.(perfMode);
 applyGameMode(creativeMode);
 world.setTimePaused?.(timePaused);
+spawnAmbientMobs();
 initRenderDistanceControl();
 initModeToggleControl();
 initShadowToggleControl();
@@ -152,7 +161,7 @@ renderHotbar();
 setInventoryOpen(false);
 setHelpStatus("Hold left mouse and drag");
 setWorldStatus("Target: none");
-  setBuildStamp("Lite Build 4");
+  setBuildStamp("Lite Build 6");
 loading.textContent = "Ready";
 loading.style.opacity = "0";
 
@@ -205,6 +214,7 @@ function canvasSetup() {
     }
   });
   renderer.domElement.addEventListener("pointermove", (event) => {
+    updateDragGhostPosition(event.clientX, event.clientY);
     const browserLocked = document.pointerLockElement === renderer.domElement;
     const shouldLook = browserLocked || pointerLocked || looking;
     if (!shouldLook) return;
@@ -285,13 +295,20 @@ function canvasSetup() {
       setInventoryOpen(!inventoryOpen);
       return;
     }
+    if (event.code === "KeyQ" && !event.repeat && !inventoryOpen) {
+      dropSelectedItem();
+      return;
+    }
     const slot = slotKeyMap.indexOf(event.code);
     if (slot >= 0 && slot < HOTBAR_SIZE && !inventoryOpen) {
       selectedSlot = slot;
       renderHotbar();
     }
-    if (event.code === "KeyR") world.resetPlayer();
-    if (event.code === "KeyQ" && !event.repeat) dropSelectedItem();
+    if (event.code === "KeyR" && !inventoryOpen) {
+      if (!eatSelectedItem()) {
+        world.resetPlayer();
+      }
+    }
     if (event.code === "Space" && !event.repeat && creativeMode) {
       const now = performance.now();
       if (now - lastSpaceTapAt <= 280) {
@@ -349,6 +366,8 @@ function animate() {
     setWorldStatus(enabled ? "Mode: fly" : "Mode: walk");
   }
   world.step(delta, movement, yaw, input.consumeJump());
+  updateHunger(delta, movement);
+  updateMobs(delta);
 
   const origin = world.getEyePosition();
   eye.copy(origin);
@@ -395,6 +414,8 @@ function animate() {
         resetBreakProgress();
       }
     }
+  } else if (primaryHeld && attackMobInCrosshair(activeHit)) {
+    resetBreakProgress();
   } else {
     resetBreakProgress();
   }
@@ -458,8 +479,38 @@ function updateHUD() {
     `${(stats.profile ?? perfMode).toUpperCase()} | R ${world.getRenderRadius?.() ?? 0} | FPS ${fpsSmoothed.toFixed(0)} | C ${stats.loadedChunks}/${stats.visibleChunks} | Q ${stats.dirtyChunks}`,
   );
   setTimeStatus(`Day ${(world.getTimeOfDay?.() ?? 0).toFixed(2)}`);
+  updateStatusBars();
   if (!buildStampRendered) {
     buildStampRendered = true;
+  }
+}
+
+function updateStatusBars() {
+  const hearts = world.getHearts?.() ?? 10;
+  const maxHearts = world.getMaxHearts?.() ?? 10;
+  if (healthBar) {
+    healthBar.style.setProperty("--meter-value", `${clamp(hearts / Math.max(1, maxHearts), 0, 1)}`);
+  }
+  if (hungerBar) {
+    hungerBar.style.setProperty("--meter-value", `${clamp(hunger / 10, 0, 1)}`);
+  }
+}
+
+function updateHunger(delta, movement) {
+  const moving = Math.abs(movement.forward) + Math.abs(movement.backward) + Math.abs(movement.left) + Math.abs(movement.right);
+  hungerCooldown += delta;
+  if (moving > 0) {
+    const drain = creativeMode ? 0 : delta * (movement.boost ? 0.08 : 0.035);
+    hunger = Math.max(0, hunger - drain);
+  }
+  if (!creativeMode && hunger <= 0 && hungerCooldown >= 4.5) {
+    hungerCooldown = 0;
+    world.player.healthHearts = Math.max(0, world.player.healthHearts - 1);
+    if (world.player.healthHearts <= 0) {
+      world.player.healthHearts = world.player.maxHearts;
+      world.resetPlayer?.();
+      hunger = 10;
+    }
   }
 }
 
@@ -523,7 +574,7 @@ function renderCreativePalette() {
   if (!creativePalette) return;
   creativePalette.innerHTML = "";
   if (!creativeMode) return;
-  const paletteIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+  const paletteIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
   for (const id of paletteIds) {
     const btn = document.createElement("button");
     btn.className = "inventory-slot";
@@ -542,7 +593,9 @@ function renderCreativePalette() {
         placeDraggedStackToAnyEmpty(id);
       } else {
         draggedStack = makeStack(id, 64);
+        syncDragGhost();
         dragSourceIndex = -1;
+        syncDragGhost();
         refreshInventorySlots();
       }
     });
@@ -551,7 +604,9 @@ function renderCreativePalette() {
       event.stopPropagation();
       if (!creativeMode) return;
       draggedStack = makeStack(id, 64);
+        syncDragGhost();
       dragSourceIndex = -1;
+      syncDragGhost();
       refreshInventorySlots();
     });
     creativePalette.appendChild(btn);
@@ -561,6 +616,7 @@ function renderCreativePalette() {
 function placeDraggedStackToAnyEmpty(id) {
   if (!draggedStack) {
     draggedStack = makeStack(id, 64);
+    syncDragGhost();
     return;
   }
   if (draggedStack.id !== id) return;
@@ -572,6 +628,7 @@ function placeDraggedStackToAnyEmpty(id) {
 function renderCraftingGrid() {
   if (!craftingGrid || !craftingOutput) return;
   craftingGrid.innerHTML = "";
+  craftingGrid.classList.toggle("crafting-grid-3", craftingPatternSize === 3);
   const visibleSlots = craftingPatternSize * craftingPatternSize;
   for (let i = 0; i < visibleSlots; i += 1) {
     craftingGrid.appendChild(createStationSlotButton("crafting", i));
@@ -660,6 +717,7 @@ function handleStationSlotClick(kind, index, shiftKey) {
       const slot = getCraftingSlot(index);
       if (!slot) return;
       draggedStack = makeStack(slot.id, slot.count);
+        syncDragGhost();
       dragSourceIndex = index;
       setCraftingSlot(index, null);
       refreshInventorySlots();
@@ -669,6 +727,7 @@ function handleStationSlotClick(kind, index, shiftKey) {
     const slot = getFurnaceSlot(index);
     if (!slot) return;
     draggedStack = makeStack(slot.id, slot.count);
+        syncDragGhost();
     dragSourceIndex = index;
     setFurnaceSlot(index, null);
     refreshInventorySlots();
@@ -689,6 +748,7 @@ function handleStationSlotContext(kind, index) {
       if (!slot) return;
       const take = Math.max(1, Math.floor(slot.count / 2));
       draggedStack = makeStack(slot.id, take);
+        syncDragGhost();
       dragSourceIndex = index;
       slot.count -= take;
       if (slot.count <= 0) setCraftingSlot(index, null);
@@ -699,6 +759,7 @@ function handleStationSlotContext(kind, index) {
     if (!slot) return;
     const take = Math.max(1, Math.floor(slot.count / 2));
     draggedStack = makeStack(slot.id, take);
+        syncDragGhost();
     dragSourceIndex = index;
     slot.count -= take;
     if (slot.count <= 0) setFurnaceSlot(index, null);
@@ -712,6 +773,7 @@ function beginStationDrag(kind, index, btn, pointerId) {
   const slot = kind === "crafting" ? getCraftingSlot(index) : getFurnaceSlot(index);
   if (!slot) return;
   draggedStack = makeStack(slot.id, slot.count);
+        syncDragGhost();
   dragSourceIndex = index;
   dragPointerId = pointerId;
   if (kind === "crafting") setCraftingSlot(index, null);
@@ -954,6 +1016,7 @@ function clearDragState() {
   draggedStack = null;
   dragSourceIndex = -1;
   dragPointerId = null;
+  hideDragGhost();
   document.querySelectorAll(".inventory-slot.drag-over").forEach((el) => el.classList.remove("drag-over"));
   document.querySelectorAll(".inventory-slot.drag-source").forEach((el) => el.classList.remove("drag-source"));
 }
@@ -978,6 +1041,7 @@ function handleInventorySlotClick(index, shiftKey) {
       return;
     }
     draggedStack = makeStack(slot.id, slot.count);
+        syncDragGhost();
     dragSourceIndex = index;
     setSlot(index, null);
     refreshInventorySlots();
@@ -995,6 +1059,7 @@ function handleInventorySlotContext(index) {
   if (!slot) return;
   if (!draggedStack) {
     draggedStack = makeStack(slot.id, slot.count);
+        syncDragGhost();
     dragSourceIndex = index;
     dragPointerId = null;
     setSlot(index, null);
@@ -1009,6 +1074,7 @@ function beginDragFromSlot(index, btn, pointerId) {
   if (!slot || draggedStack) return;
   if (pointerId == null) return;
   draggedStack = makeStack(slot.id, slot.count);
+        syncDragGhost();
   dragSourceIndex = index;
   dragPointerId = pointerId;
   btn.classList.add("drag-source");
@@ -1018,6 +1084,7 @@ function beginDragFromSlot(index, btn, pointerId) {
   } catch {
     // ignore capture failures
   }
+  syncDragGhost();
   refreshInventorySlots();
 }
 
@@ -1093,6 +1160,41 @@ function createBlockIcon(blockId) {
   if (!ctx) return canvas;
   drawBlockPreview(ctx, canvas.width, canvas.height, blockId);
   return canvas;
+}
+
+function createDragGhost() {
+  const ghost = document.createElement("div");
+  ghost.className = "inventory-slot drag-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.display = "none";
+  document.body.appendChild(ghost);
+  return ghost;
+}
+
+function syncDragGhost() {
+  if (!dragGhost) return;
+  dragGhost.innerHTML = "";
+  if (!draggedStack) {
+    dragGhost.style.display = "none";
+    return;
+  }
+  dragGhost.style.display = "block";
+  dragGhost.appendChild(createBlockIcon(draggedStack.id));
+  const meta = document.createElement("div");
+  meta.className = "slot-meta";
+  meta.innerHTML = `<span class="slot-num">drag</span><span class="slot-count">${draggedStack.count}</span>`;
+  dragGhost.appendChild(meta);
+}
+
+function updateDragGhostPosition(x, y) {
+  if (!dragGhost || !draggedStack) return;
+  dragGhost.style.transform = `translate(${x + 14}px, ${y + 14}px)`;
+}
+
+function hideDragGhost() {
+  if (!dragGhost) return;
+  dragGhost.style.display = "none";
+  dragGhost.style.transform = "translate(-9999px, -9999px)";
 }
 
 function initTimeControls() {
@@ -1417,6 +1519,10 @@ function isFuelId(id) {
   return id === 5 || id === 11;
 }
 
+function isFoodId(id) {
+  return id === 15 || id === 16;
+}
+
 function craftOutputForCrafting() {
   const grid = craftingSlots.slice(0, craftingPatternSize * craftingPatternSize);
   const total = (id) => grid.reduce((sum, slot) => sum + (slot?.id === id ? slot.count : 0), 0);
@@ -1602,6 +1708,108 @@ function dropSelectedItem() {
   );
 }
 
+function eatSelectedItem() {
+  const stack = getHotbarStack(selectedSlot);
+  if (!stack || !isFoodId(stack.id)) return false;
+  hunger = Math.min(10, hunger + (stack.id === 16 ? 4 : 2));
+  if (!creativeMode) {
+    removeFromSlot(selectedSlot, 1);
+  }
+  hungerCooldown = 0;
+  savePlayerState();
+  return true;
+}
+
+function spawnAmbientMobs() {
+  if (mobs.length) return;
+  const base = world.player.position.clone();
+  for (let i = 0; i < 6; i += 1) {
+    const x = base.x + (Math.random() - 0.5) * 18;
+    const z = base.z + (Math.random() - 0.5) * 18;
+    const y = getSurfaceHeightAt(x, z) + 0.35;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.8, 0.8, 0.8),
+      new THREE.MeshLambertMaterial({ color: i % 2 === 0 ? 0xf2d7b3 : 0xc8d6a8 }),
+    );
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    mobs.push({
+      type: i % 2 === 0 ? "pig" : "chicken",
+      mesh,
+      velocity: new THREE.Vector3((Math.random() - 0.5) * 1.2, 0, (Math.random() - 0.5) * 1.2),
+      turnTimer: 1 + Math.random() * 2,
+      health: 3,
+    });
+  }
+}
+
+function updateMobs(delta) {
+  if (!mobs.length) return;
+  const playerPos = world.player.position;
+  for (let i = mobs.length - 1; i >= 0; i -= 1) {
+    const mob = mobs[i];
+    mob.turnTimer -= delta;
+    if (mob.turnTimer <= 0) {
+      mob.turnTimer = 1.2 + Math.random() * 1.8;
+      mob.velocity.x = (Math.random() - 0.5) * 1.4;
+      mob.velocity.z = (Math.random() - 0.5) * 1.4;
+    }
+    const target = new THREE.Vector3(mob.velocity.x, 0, mob.velocity.z);
+    if (target.lengthSq() > 0.0001) {
+      target.normalize().multiplyScalar(delta * 1.2);
+      mob.mesh.position.add(target);
+    }
+    mob.mesh.position.y = getSurfaceHeightAt(mob.mesh.position.x, mob.mesh.position.z) + 0.35;
+    mob.mesh.rotation.y += delta * 0.8;
+    const dist = mob.mesh.position.distanceTo(playerPos);
+    if (dist > 40) {
+      scene.remove(mob.mesh);
+      mob.mesh.geometry.dispose();
+      mob.mesh.material.dispose();
+      mobs.splice(i, 1);
+    }
+  }
+}
+
+function attackMobInCrosshair(hit) {
+  if (!hit) return false;
+  const origin = world.getEyePosition();
+  const forward = new THREE.Vector3(
+    Math.cos(pitch) * Math.sin(yaw),
+    Math.sin(pitch),
+    Math.cos(pitch) * Math.cos(yaw),
+  ).normalize();
+  let bestIndex = -1;
+  let bestDot = 0.95;
+  for (let i = 0; i < mobs.length; i += 1) {
+    const mob = mobs[i];
+    const toMob = mob.mesh.position.clone().sub(origin);
+    const distance = toMob.length();
+    if (distance > 3.2) continue;
+    toMob.normalize();
+    const dot = toMob.dot(forward);
+    if (dot > bestDot) {
+      bestDot = dot;
+      bestIndex = i;
+    }
+  }
+  if (bestIndex < 0) return false;
+  const mob = mobs[bestIndex];
+  mob.health -= 1;
+  mob.mesh.scale.multiplyScalar(0.92);
+  if (mob.health <= 0) {
+    const dropId = mob.type === "pig" ? 15 : 16;
+    spawnItemDrop(dropId, mob.mesh.position.x, mob.mesh.position.y + 0.4, mob.mesh.position.z, 0.85);
+    scene.remove(mob.mesh);
+    mob.mesh.geometry.dispose();
+    mob.mesh.material.dispose();
+    mobs.splice(bestIndex, 1);
+  }
+  return true;
+}
+
 function spawnItemDrop(blockId, x, y, z, pickupDelay = 0.45, forward = null) {
   const texture = createDropIconTexture(blockId);
   const mesh = new THREE.Mesh(
@@ -1785,6 +1993,7 @@ function savePlayerState() {
         creativeMode,
         gameMode: creativeMode ? "creative" : "survival",
         healthHearts: world.getHearts?.() ?? 10,
+        hunger,
         perfMode,
         renderRadius: world.getRenderRadius?.() ?? 2,
         timePaused,
@@ -1838,6 +2047,9 @@ function loadPlayerState() {
       if (typeof state.shadowsEnabled === "boolean") {
         shadowsEnabled = state.shadowsEnabled;
       }
+      if (Number.isFinite(state.hunger)) {
+        hunger = clamp(state.hunger, 0, 10);
+      }
       if (state.craftingMode === "player" || state.craftingMode === "table") {
         craftingMode = state.craftingMode;
       }
@@ -1881,6 +2093,7 @@ function loadPlayerState() {
     renderCraftingGrid();
     renderFurnaceUI();
     setShadowsEnabled(shadowsEnabled);
+    updateStatusBars();
   } catch {
     // ignore malformed storage
   }
